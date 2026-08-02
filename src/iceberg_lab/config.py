@@ -24,6 +24,7 @@ class Settings:
     s3_access_key_id: str
     s3_secret_access_key: str
     s3_region: str
+    load_lock_file: str
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -49,6 +50,7 @@ class Settings:
             s3_access_key_id=os.getenv("S3_ACCESS_KEY_ID", "admin"),
             s3_secret_access_key=os.getenv("S3_SECRET_ACCESS_KEY", "password"),
             s3_region=os.getenv("S3_REGION", "us-east-1"),
+            load_lock_file=os.getenv("LOAD_LOCK_FILE", ".iceberg-lab.load.lock"),
         )
 
     @property

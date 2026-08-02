@@ -43,7 +43,7 @@ bootstrap:
 
 load:
 	$(MAKE) wait
-	.venv/bin/python scripts/load_demo.py --batch-id "$${BATCH_ID:-demo}"
+	.venv/bin/python scripts/load_demo.py $(if $(BATCH_ID),--batch-id "$(BATCH_ID)",) $(if $(DEMO_ROWS),--rows "$(DEMO_ROWS)",)
 
 demo:
 	$(MAKE) bootstrap

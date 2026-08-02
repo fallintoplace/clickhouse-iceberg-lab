@@ -9,12 +9,15 @@ import clickhouse_connect
 
 from iceberg_lab.config import Settings
 from iceberg_lab.iceberg import load_table
-from iceberg_lab.sql import iceberg_relation, native_relation
-
-PROJECTION = (
-    "batch_id, event_id, event_time, ingest_time, symbol, venue, side, price, "
-    "quantity, source_node, sequence, schema_version"
+from iceberg_lab.model import EVENT_COLUMNS
+from iceberg_lab.sql import (
+    clickhouse_client_command,
+    iceberg_relation,
+    native_relation,
+    quote_identifier,
 )
+
+PROJECTION = ", ".join(EVENT_COLUMNS)
 
 
 def parse_args() -> argparse.Namespace:
@@ -25,6 +28,20 @@ def parse_args() -> argparse.Namespace:
         help="fail unless at least two Iceberg snapshots exist",
     )
     return parser.parse_args()
+
+
+def reject_duplicate_ids(client, relation: str, system_name: str, summary: tuple) -> None:
+    if summary[0] == summary[1]:
+        return
+    duplicates = client.query(
+        f"SELECT event_id, count() FROM {relation} "
+        "GROUP BY event_id HAVING count() > 1 ORDER BY count() DESC LIMIT 10"
+    ).result_rows
+    details = ", ".join(f"{event_id} ({count})" for event_id, count in duplicates)
+    raise SystemExit(
+        f"{system_name} contains duplicate event IDs: {summary[0]} rows, "
+        f"{summary[1]} unique IDs; examples: {details or 'unavailable'}"
+    )
 
 
 def main() -> None:
@@ -50,6 +67,8 @@ def main() -> None:
     iceberg = client.query(f"SELECT {summary} FROM {iceberg_relation_name}").result_rows[0]
 
     print(json.dumps({"clickhouse": native, "iceberg_via_clickhouse": iceberg}, indent=2, default=str))
+    reject_duplicate_ids(client, native_relation_name, "ClickHouse", native)
+    reject_duplicate_ids(client, iceberg_relation_name, "Iceberg", iceberg)
     if tuple(native) != tuple(iceberg):
         raise SystemExit("reconciliation failed: ClickHouse and Iceberg summaries differ")
 
@@ -89,14 +108,11 @@ def main() -> None:
             raise SystemExit("time-travel query did not return an older snapshot")
 
     metadata = subprocess.run(
-        [
-            "docker",
-            "exec",
-            "clickhouse-iceberg-clickhouse",
-            "clickhouse-client",
+        clickhouse_client_command(
+            settings,
             "--query",
-            f"SHOW TABLES FROM {settings.clickhouse_catalog_database}",
-        ],
+            f"SHOW TABLES FROM {quote_identifier(settings.clickhouse_catalog_database)}",
+        ),
         text=True,
         capture_output=True,
         check=True,

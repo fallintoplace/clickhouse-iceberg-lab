@@ -8,8 +8,10 @@ It demonstrates the separation between:
 - MinIO for local S3-compatible object storage.
 - An Iceberg REST Catalog for table metadata.
 
-The current milestone writes idempotent deterministic batches to both ClickHouse and Iceberg. Redpanda
-will be added as the single streaming entry point after this foundation is verified.
+The current milestone writes retry-safe deterministic batches to both ClickHouse and Iceberg. A local
+inter-process lock serializes the check-and-write sequence for one checkout, while payload hashes and
+duplicate checks make recovery failures explicit. Redpanda will be added as the single streaming entry
+point after this foundation is verified.
 
 ## Prerequisites
 
@@ -52,10 +54,11 @@ volumes and starts from an empty environment.
 1. `make up` starts MinIO, the Iceberg REST fixture, and ClickHouse, then waits for both HTTP APIs.
 2. `make bootstrap` creates the configured Iceberg table, ClickHouse catalog database, and native
    ClickHouse table from one configuration source.
-3. `make load` writes a named batch to both systems. Repeating the same batch ID is a no-op. A
-   partially present batch fails loudly instead of duplicating rows.
-4. `make verify` compares summary invariants and every row, checks duplicate IDs, and optionally
-   proves historical time travel when at least two snapshots exist.
+3. `make load` writes a named batch to both systems. Repeating the same batch ID is a no-op after its
+   payload hash is checked. A partially present or changed batch fails loudly instead of duplicating
+   or silently accepting rows.
+4. `make verify` compares summary invariants and every row, rejects duplicate IDs with examples, and
+   optionally proves historical time travel when at least two snapshots exist.
 
 Batch IDs can be selected explicitly:
 
@@ -75,11 +78,20 @@ ICEBERG_NAMESPACE=market
 ICEBERG_TABLE=trades
 ```
 
+The S3 and ClickHouse credentials in `.env` are also passed consistently to MinIO, the REST fixture,
+ClickHouse health checks, and all client commands. If credentials or database identifiers change after
+the stack has already been initialized, run `make reset` so persistent service state is recreated.
+
+The exact row comparison is intentionally sized for this interview demo. For larger datasets, the
+summary and duplicate checks should remain mandatory while the full comparison should become an
+optional threshold-based mode.
+
 ## Integration test
 
 `make integration` runs a destructive Docker smoke test. It clears this Compose project's volumes,
-starts the stack with non-default identifiers, bootstraps two batches, verifies exact equality,
-restarts the stack, and verifies persistence again.
+starts the stack with non-default identifiers, bootstraps batches including two concurrent loads,
+verifies exact equality, restarts the stack, and verifies persistence again. The test always tears the
+stack down when it finishes.
 
 ## Planned next milestone
 

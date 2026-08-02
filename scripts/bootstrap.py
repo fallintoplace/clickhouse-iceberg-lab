@@ -1,10 +1,18 @@
 from __future__ import annotations
 
 import subprocess
+from urllib.parse import urlparse
+
+import clickhouse_connect
 
 from iceberg_lab.config import Settings
 from iceberg_lab.iceberg import ensure_table
-from iceberg_lab.sql import quote_identifier, quote_sql_string
+from iceberg_lab.sql import (
+    clickhouse_client_command,
+    quote_identifier,
+    quote_sql_string,
+    validate_native_schema,
+)
 
 
 def main() -> None:
@@ -54,18 +62,20 @@ PARTITION BY toDate(event_time)
 ORDER BY (event_time, symbol, event_id);
 """
     subprocess.run(
-        [
-            "docker",
-            "exec",
-            "-i",
-            "clickhouse-iceberg-clickhouse",
-            "clickhouse-client",
-            "--multiquery",
-        ],
+        clickhouse_client_command(settings, "--multiquery"),
         input=sql,
         text=True,
         check=True,
     )
+    clickhouse_url = urlparse(settings.clickhouse_http_url)
+    client = clickhouse_connect.get_client(
+        host=clickhouse_url.hostname or "localhost",
+        port=clickhouse_url.port or 8123,
+        username=settings.clickhouse_user,
+        password=settings.clickhouse_password,
+        database=settings.clickhouse_database,
+    )
+    validate_native_schema(client, settings)
     print(f"ClickHouse databases ready: {settings.clickhouse_database}, {settings.clickhouse_catalog_database}")
 
 

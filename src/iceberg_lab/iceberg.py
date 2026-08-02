@@ -31,6 +31,15 @@ ICEBERG_SCHEMA = Schema(
     NestedField(12, "schema_version", IntegerType(), required=True),
 )
 
+ICEBERG_PARTITION_SPEC = PartitionSpec(
+    PartitionField(
+        source_id=3,
+        field_id=1000,
+        transform=DayTransform(),
+        name="event_day",
+    )
+)
+
 
 def load_rest_catalog(settings: Settings) -> Catalog:
     return load_catalog(
@@ -55,24 +64,27 @@ def ensure_table(settings: Settings):
     except NamespaceAlreadyExistsError:
         pass
 
-    partition_spec = PartitionSpec(
-        PartitionField(
-            source_id=3,
-            field_id=1000,
-            transform=DayTransform(),
-            name="event_day",
-        )
-    )
     try:
         catalog.create_table(
             identifier=settings.iceberg_identifier,
             schema=ICEBERG_SCHEMA,
-            partition_spec=partition_spec,
+            partition_spec=ICEBERG_PARTITION_SPEC,
             properties={"format-version": "2", "write.format.default": "parquet"},
         )
     except TableAlreadyExistsError:
         pass
-    return catalog.load_table(settings.iceberg_identifier)
+    table = catalog.load_table(settings.iceberg_identifier)
+    if table.schema() != ICEBERG_SCHEMA:
+        raise RuntimeError(
+            f"Iceberg table {settings.iceberg_identifier!r} has an incompatible schema; "
+            "run `make reset` before bootstrapping"
+        )
+    if table.spec() != ICEBERG_PARTITION_SPEC:
+        raise RuntimeError(
+            f"Iceberg table {settings.iceberg_identifier!r} has an incompatible partition spec; "
+            "run `make reset` before bootstrapping"
+        )
+    return table
 
 
 def load_table(settings: Settings):

@@ -1,9 +1,25 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import pyarrow as pa
+
+EVENT_COLUMNS = (
+    "batch_id",
+    "event_id",
+    "event_time",
+    "ingest_time",
+    "symbol",
+    "venue",
+    "side",
+    "price",
+    "quantity",
+    "source_node",
+    "sequence",
+    "schema_version",
+)
 
 EVENT_SCHEMA = pa.schema(
     [
@@ -91,3 +107,28 @@ def generate_events(
 
 def events_to_arrow(events: list[TradeEvent]) -> pa.Table:
     return pa.Table.from_pylist([event.as_dict() for event in events], schema=EVENT_SCHEMA)
+
+
+def _canonical_value(value: object) -> str:
+    if isinstance(value, datetime):
+        normalized = value if value.tzinfo else value.replace(tzinfo=UTC)
+        return normalized.astimezone(UTC).isoformat(timespec="microseconds")
+    if isinstance(value, float):
+        return format(value, ".17g")
+    return str(value)
+
+
+def rows_payload_hash(rows: list[tuple[object, ...]]) -> str:
+    digest = hashlib.sha256()
+    for row in rows:
+        for value in row:
+            encoded = _canonical_value(value).encode("utf-8")
+            digest.update(len(encoded).to_bytes(8, "big"))
+            digest.update(encoded)
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def events_payload_hash(events: list[TradeEvent]) -> str:
+    rows = [tuple(getattr(event, column) for column in EVENT_COLUMNS) for event in events]
+    return rows_payload_hash(sorted(rows, key=lambda row: str(row[1])))
