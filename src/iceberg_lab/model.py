@@ -7,6 +7,7 @@ import pyarrow as pa
 
 EVENT_SCHEMA = pa.schema(
     [
+        pa.field("batch_id", pa.string(), nullable=False),
         pa.field("event_id", pa.string(), nullable=False),
         pa.field("event_time", pa.timestamp("us", tz="UTC"), nullable=False),
         pa.field("ingest_time", pa.timestamp("us", tz="UTC"), nullable=False),
@@ -24,6 +25,7 @@ EVENT_SCHEMA = pa.schema(
 
 @dataclass(frozen=True)
 class TradeEvent:
+    batch_id: str
     event_id: str
     event_time: datetime
     ingest_time: datetime
@@ -38,6 +40,7 @@ class TradeEvent:
 
     def as_dict(self) -> dict[str, object]:
         return {
+            "batch_id": self.batch_id,
             "event_id": self.event_id,
             "event_time": self.event_time,
             "ingest_time": self.ingest_time,
@@ -52,9 +55,15 @@ class TradeEvent:
         }
 
 
-def generate_events(count: int, start: datetime | None = None) -> list[TradeEvent]:
+def generate_events(
+    count: int,
+    batch_id: str = "demo",
+    start: datetime | None = None,
+) -> list[TradeEvent]:
     if count < 1:
         raise ValueError("count must be positive")
+    if not batch_id:
+        raise ValueError("batch_id must not be empty")
 
     start_time = start or datetime(2026, 1, 1, tzinfo=UTC)
     symbols = ("AAPL", "MSFT", "NVDA", "AMZN", "META")
@@ -64,7 +73,8 @@ def generate_events(count: int, start: datetime | None = None) -> list[TradeEven
         event_time = start_time + timedelta(milliseconds=sequence * 25)
         events.append(
             TradeEvent(
-                event_id=f"evt-{sequence + 1:08d}",
+                batch_id=batch_id,
+                event_id=f"{batch_id}-evt-{sequence + 1:08d}",
                 event_time=event_time,
                 ingest_time=event_time + timedelta(milliseconds=3),
                 symbol=symbols[sequence % len(symbols)],

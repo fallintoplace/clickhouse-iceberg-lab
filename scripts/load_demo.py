@@ -1,21 +1,41 @@
 from __future__ import annotations
 
+import argparse
+import os
 from urllib.parse import urlparse
 
 import clickhouse_connect
 
 from iceberg_lab.config import Settings
-from iceberg_lab.iceberg import ensure_table
+from iceberg_lab.iceberg import load_table
 from iceberg_lab.model import events_to_arrow, generate_events
+from iceberg_lab.sql import iceberg_relation, native_relation, quote_sql_string
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Load one idempotent demo batch")
+    parser.add_argument("--batch-id", default=os.getenv("BATCH_ID", "demo"))
+    parser.add_argument("--rows", type=int, default=int(os.getenv("DEMO_ROWS", "10000")))
+    parser.add_argument(
+        "--fail-after-iceberg",
+        action="store_true",
+        help="test recovery by failing after the Iceberg commit",
+    )
+    return parser.parse_args()
+
+
+def batch_count(client, relation: str, batch_id: str) -> int:
+    result = client.query(
+        f"SELECT count() FROM {relation} WHERE batch_id = {quote_sql_string(batch_id)}"
+    )
+    return int(result.result_rows[0][0])
 
 
 def main() -> None:
+    args = parse_args()
     settings = Settings.from_env()
-    events = generate_events(10_000)
+    events = generate_events(args.rows, batch_id=args.batch_id)
     arrow_table = events_to_arrow(events)
-
-    iceberg_table = ensure_table(settings)
-    iceberg_table.append(arrow_table)
 
     clickhouse_url = urlparse(settings.clickhouse_http_url)
     client = clickhouse_connect.get_client(
@@ -25,8 +45,27 @@ def main() -> None:
         password=settings.clickhouse_password,
         database=settings.clickhouse_database,
     )
-    client.insert_arrow("trade_events", arrow_table)
-    print(f"Loaded {len(events):,} events into ClickHouse and Iceberg")
+    native = native_relation(settings)
+    iceberg = iceberg_relation(settings)
+    native_count = batch_count(client, native, args.batch_id)
+    iceberg_count = batch_count(client, iceberg, args.batch_id)
+
+    if native_count not in (0, len(events)):
+        raise RuntimeError(f"partial ClickHouse batch {args.batch_id!r}: {native_count}/{len(events)} rows")
+    if iceberg_count not in (0, len(events)):
+        raise RuntimeError(f"partial Iceberg batch {args.batch_id!r}: {iceberg_count}/{len(events)} rows")
+
+    if native_count == len(events) and iceberg_count == len(events):
+        print(f"Batch {args.batch_id!r} already exists in both systems; nothing to do")
+        return
+
+    if iceberg_count == 0:
+        load_table(settings).append(arrow_table)
+    if args.fail_after_iceberg:
+        raise RuntimeError("intentional failure after Iceberg commit")
+    if native_count == 0:
+        client.insert_arrow(settings.clickhouse_native_table, arrow_table)
+    print(f"Loaded {len(events):,} events for batch {args.batch_id!r} into both systems")
 
 
 if __name__ == "__main__":

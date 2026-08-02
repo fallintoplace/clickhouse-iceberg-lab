@@ -38,7 +38,7 @@ services:
       - iceberg
 
   rest:
-    image: apache/iceberg-rest-fixture:latest
+    image: apache/iceberg-rest-fixture@sha256:db8de90b5b7693d4ac334c336f91d9bbe320d7b19f4f514d26de84cdfbcbfe8d
     container_name: clickhouse-iceberg-rest
     depends_on:
       minio-init:
@@ -52,26 +52,32 @@ services:
       CATALOG_S3_ENDPOINT: http://minio:9000
     ports:
       - "8181:8181"
+    volumes:
+      - iceberg-catalog:/tmp
     networks:
       - iceberg
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8181/v1/config >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
 
   clickhouse:
     image: clickhouse/clickhouse-server:25.5.6
     container_name: clickhouse-iceberg-clickhouse
     depends_on:
       rest:
-        condition: service_started
+        condition: service_healthy
     environment:
-      CLICKHOUSE_DB: realtime
-      CLICKHOUSE_USER: default
-      CLICKHOUSE_PASSWORD: ""
+      CLICKHOUSE_DB: ${CLICKHOUSE_DATABASE:-realtime}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
     ports:
       - "8123:8123"
       - "9002:9000"
     volumes:
       - clickhouse-data:/var/lib/clickhouse
-      - ./sql/clickhouse:/docker-entrypoint-initdb.d:ro
     networks:
       - iceberg
     healthcheck:
@@ -83,6 +89,7 @@ services:
 volumes:
   clickhouse-data:
   minio-data:
+  iceberg-catalog:
 
 networks:
   iceberg:
