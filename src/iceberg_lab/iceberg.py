@@ -17,17 +17,18 @@ from pyiceberg.types import (
 from iceberg_lab.config import Settings
 
 ICEBERG_SCHEMA = Schema(
-    NestedField(1, "event_id", StringType(), required=True),
-    NestedField(2, "event_time", TimestamptzType(), required=True),
-    NestedField(3, "ingest_time", TimestamptzType(), required=True),
-    NestedField(4, "symbol", StringType(), required=True),
-    NestedField(5, "venue", StringType(), required=True),
-    NestedField(6, "side", StringType(), required=True),
-    NestedField(7, "price", DoubleType(), required=True),
-    NestedField(8, "quantity", IntegerType(), required=True),
-    NestedField(9, "source_node", StringType(), required=True),
-    NestedField(10, "sequence", LongType(), required=True),
-    NestedField(11, "schema_version", IntegerType(), required=True),
+    NestedField(1, "batch_id", StringType(), required=True),
+    NestedField(2, "event_id", StringType(), required=True),
+    NestedField(3, "event_time", TimestamptzType(), required=True),
+    NestedField(4, "ingest_time", TimestamptzType(), required=True),
+    NestedField(5, "symbol", StringType(), required=True),
+    NestedField(6, "venue", StringType(), required=True),
+    NestedField(7, "side", StringType(), required=True),
+    NestedField(8, "price", DoubleType(), required=True),
+    NestedField(9, "quantity", IntegerType(), required=True),
+    NestedField(10, "source_node", StringType(), required=True),
+    NestedField(11, "sequence", LongType(), required=True),
+    NestedField(12, "schema_version", IntegerType(), required=True),
 )
 
 
@@ -56,7 +57,7 @@ def ensure_table(settings: Settings):
 
     partition_spec = PartitionSpec(
         PartitionField(
-            source_id=2,
+            source_id=3,
             field_id=1000,
             transform=DayTransform(),
             name="event_day",
@@ -72,3 +73,7 @@ def ensure_table(settings: Settings):
     except TableAlreadyExistsError:
         pass
     return catalog.load_table(settings.iceberg_identifier)
+
+
+def load_table(settings: Settings):
+    return load_rest_catalog(settings).load_table(settings.iceberg_identifier)

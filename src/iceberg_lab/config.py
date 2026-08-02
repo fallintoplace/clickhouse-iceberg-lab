@@ -10,6 +10,8 @@ from dotenv import load_dotenv
 class Settings:
     clickhouse_http_url: str
     clickhouse_database: str
+    clickhouse_native_table: str
+    clickhouse_catalog_database: str
     clickhouse_user: str
     clickhouse_password: str
     clickhouse_iceberg_rest_uri: str
@@ -29,6 +31,8 @@ class Settings:
         return cls(
             clickhouse_http_url=os.getenv("CLICKHOUSE_HTTP_URL", "http://localhost:8123"),
             clickhouse_database=os.getenv("CLICKHOUSE_DATABASE", "realtime"),
+            clickhouse_native_table=os.getenv("CLICKHOUSE_NATIVE_TABLE", "trade_events"),
+            clickhouse_catalog_database=os.getenv("CLICKHOUSE_CATALOG_DATABASE", "lake"),
             clickhouse_user=os.getenv("CLICKHOUSE_USER", "default"),
             clickhouse_password=os.getenv("CLICKHOUSE_PASSWORD", ""),
             clickhouse_iceberg_rest_uri=os.getenv(

@@ -8,16 +8,16 @@ version = "0.1.0"
 description = "A local ClickHouse and Apache Iceberg analytics lab"
 requires-python = ">=3.12"
 dependencies = [
-  "clickhouse-connect>=0.8,<1",
-  "pyarrow>=18,<22",
-  "pyiceberg[pyiceberg-core,s3fs]>=0.8,<1",
-  "python-dotenv>=1.0,<2",
+  "clickhouse-connect==0.15.1",
+  "pyarrow==21.0.0",
+  "pyiceberg[pyiceberg-core,s3fs]==0.11.1",
+  "python-dotenv==1.2.2",
 ]
 
 [project.optional-dependencies]
 dev = [
-  "pytest>=8,<9",
-  "ruff>=0.8,<1",
+  "pytest==8.4.2",
+  "ruff==0.16.1",
 ]
 
 [tool.setuptools.packages.find]
@@ -26,6 +26,9 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = [
+  "integration: destructive Docker-based end-to-end test",
+]
 
 [tool.ruff]
 line-length = 100

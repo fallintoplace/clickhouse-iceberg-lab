@@ -1,6 +1,6 @@
 # ClickHouse + Apache Iceberg Lab
 
-This project is a local, interview-ready analytics lab inspired by a real-time trading-log platform.
+This project is a local, interview-focused analytics lab inspired by a real-time trading-log platform.
 It demonstrates the separation between:
 
 - ClickHouse for low-latency interactive analytics.
@@ -8,13 +8,14 @@ It demonstrates the separation between:
 - MinIO for local S3-compatible object storage.
 - An Iceberg REST Catalog for table metadata.
 
-The first milestone writes one deterministic batch to both ClickHouse and Iceberg. Redpanda will be
-added as the single streaming entry point after this foundation is verified.
+The current milestone writes idempotent deterministic batches to both ClickHouse and Iceberg. Redpanda
+will be added as the single streaming entry point after this foundation is verified.
 
 ## Prerequisites
 
 - Docker and Docker Compose
 - Python 3.12+
+- The `python3-venv` system package on Debian/Ubuntu
 
 ## Run locally
 
@@ -27,22 +28,58 @@ make load
 make verify
 ```
 
+For a complete two-snapshot demonstration:
+
+```bash
+make reset
+make up
+make install
+make demo
+```
+
 Useful endpoints:
 
 - ClickHouse HTTP: http://localhost:8123
 - MinIO console: http://localhost:9001 (`admin` / `password`)
 - Iceberg REST Catalog: http://localhost:8181/v1/config
 
-The stack uses persistent Docker volumes. `make down` stops containers without removing data.
+The stack uses persistent Docker volumes for ClickHouse, MinIO, and the REST Catalog catalog database.
+`make down` stops containers without removing data. `make reset` intentionally removes all project
+volumes and starts from an empty environment.
 
 ## What the commands do
 
-1. `make up` starts MinIO, the Iceberg REST fixture, and ClickHouse.
-2. `make bootstrap` creates `trading.trade_events` in the REST Catalog and registers a ClickHouse
-   `DataLakeCatalog` database called `lake`.
-3. `make load` appends the same 10,000 deterministic events to the native ClickHouse table and the
-   Iceberg table.
-4. `make verify` compares counts and aggregates, then prints Iceberg metadata and a time-travel query.
+1. `make up` starts MinIO, the Iceberg REST fixture, and ClickHouse, then waits for both HTTP APIs.
+2. `make bootstrap` creates the configured Iceberg table, ClickHouse catalog database, and native
+   ClickHouse table from one configuration source.
+3. `make load` writes a named batch to both systems. Repeating the same batch ID is a no-op. A
+   partially present batch fails loudly instead of duplicating rows.
+4. `make verify` compares summary invariants and every row, checks duplicate IDs, and optionally
+   proves historical time travel when at least two snapshots exist.
+
+Batch IDs can be selected explicitly:
+
+```bash
+make load BATCH_ID=market-open
+make load BATCH_ID=market-close
+make verify REQUIRE_TIME_TRAVEL=1
+```
+
+The identifiers in `.env` are all honored by bootstrap, load, and verify. For example:
+
+```bash
+CLICKHOUSE_DATABASE=analytics
+CLICKHOUSE_NATIVE_TABLE=trades
+CLICKHOUSE_CATALOG_DATABASE=lakehouse
+ICEBERG_NAMESPACE=market
+ICEBERG_TABLE=trades
+```
+
+## Integration test
+
+`make integration` runs a destructive Docker smoke test. It clears this Compose project's volumes,
+starts the stack with non-default identifiers, bootstraps two batches, verifies exact equality,
+restarts the stack, and verifies persistence again.
 
 ## Planned next milestone
 
@@ -55,4 +92,3 @@ Redpanda -> ClickHouse consumer -> MergeTree
 
 The design intentionally keeps the two storage systems separate so their latency, retention, and
 query tradeoffs can be demonstrated clearly.
-
