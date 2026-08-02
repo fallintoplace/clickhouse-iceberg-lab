@@ -28,7 +28,7 @@ propcache==0.5.2
 pyarrow==21.0.0
 pydantic==2.13.4
 pydantic-core==2.46.4
-pyiceberg-core==0.8.0
+pyiceberg-core==0.8.0; python_version < "3.13"
 pyiceberg==0.11.1
 pyparsing==3.3.2
 pyroaring==1.1.0
