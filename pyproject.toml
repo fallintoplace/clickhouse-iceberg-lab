@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clickhouse-iceberg-lab"
+version = "0.1.0"
+description = "A local ClickHouse and Apache Iceberg analytics lab"
+requires-python = ">=3.12"
+dependencies = [
+  "clickhouse-connect>=0.8,<1",
+  "pyarrow>=18,<22",
+  "pyiceberg[pyiceberg-core,s3fs]>=0.8,<1",
+  "python-dotenv>=1.0,<2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<9",
+  "ruff>=0.8,<1",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
