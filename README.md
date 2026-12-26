@@ -1,17 +1,19 @@
-# ClickHouse + Apache Iceberg Lab
+# ClickHouse and Apache Iceberg — Local analytics lab
 
-This project is a local, interview-focused analytics lab inspired by a real-time trading-log platform.
-It demonstrates the separation between:
+Analyze trading logs with ClickHouse and Apache Iceberg in a local Docker Compose lab. Write the same batch to both systems, then compare interactive queries with snapshot-based reads.
+
+[Quick start](#run-locally) · [Prerequisites](#prerequisites) · [Commands](#what-the-commands-do) · [Integration test](#integration-test)
+
+## How the lab stores data
 
 - ClickHouse for low-latency interactive analytics.
 - Apache Iceberg for durable Parquet tables and snapshot-based history.
 - MinIO for local S3-compatible object storage.
 - An Iceberg REST Catalog for table metadata.
 
-The current milestone writes retry-safe deterministic batches to both ClickHouse and Iceberg. A local
+The lab writes retry-safe deterministic batches to both ClickHouse and Iceberg. A local
 inter-process lock serializes the check-and-write sequence for one checkout, while payload hashes and
-duplicate checks make recovery failures explicit. Redpanda will be added as the single streaming entry
-point after this foundation is verified.
+duplicate checks verify the batch during recovery.
 
 ## Prerequisites
 
