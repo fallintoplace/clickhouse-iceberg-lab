@@ -63,3 +63,4 @@ test:
 
 lint:
 	.venv/bin/ruff check .
+	.venv/bin/python scripts/check_error_layout.py
